@@ -172,13 +172,18 @@ function useRequest(input) {
   el('pool-pay-amount').value = request.amount;
 }
 
-if (configured && new URLSearchParams(window.location.hash.slice(1)).has('pay')) {
+function loadLocationRequest() {
+  if (!configured || !new URLSearchParams(window.location.hash.slice(1)).has('pay')) return;
   try {
     useRequest(window.location.href);
+    el('pool-pay-status').textContent = 'Ödeme talebi açıldı.';
   } catch (error) {
     el('pool-pay-status').textContent = message(error);
   }
 }
+
+loadLocationRequest();
+window.addEventListener('hashchange', loadLocationRequest);
 
 el('pool-payee').onchange = () => {
   const text = el('pool-payee').value.trim();
