@@ -1,0 +1,22 @@
+{
+  "name": "split-stealth",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "deploy": "node --env-file-if-exists=.env scripts/deploy.js",
+    "test": "node --test scripts/flow.test.js"
+  },
+  "dependencies": {
+    "ethers": "^6.15.0"
+  },
+  "devDependencies": {
+    "solc": "0.8.30",
+    "vite": "^7.2.0"
+  },
+  "overrides": {
+    "ws": "^8.23.0",
+    "tmp": "^0.2.6"
+  }
+}

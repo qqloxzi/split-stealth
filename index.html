@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10101b">
+  <title>Split Stealth · Monad</title>
+</head>
+<body>
+  <header class="top shell">
+    <a class="brand" href="./"><span aria-hidden="true">◈</span> Split Stealth</a>
+    <div class="top-actions">
+      <span id="network" class="network"></span>
+      <button id="connect" class="secondary" type="button">Cüzdanı bağla</button>
+    </div>
+  </header>
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <h1>Tek kullanımlık<br><em>MON ödemeleri.</em></h1>
+        <p>Alıcının ana adresini paylaşmadan MON gönder, gelen ödemeleri tara ve bakiyeni çek.</p>
+      </div>
+      <div class="orb" aria-hidden="true"><div></div><div></div><div></div><span>◈</span></div>
+    </section>
+    <p id="testnet-faucet" class="testnet" hidden>Bu demo Monad Testnet üzerinde çalışır. <a href="https://faucet.monad.xyz/" target="_blank" rel="noopener noreferrer">Test MON al ↗</a></p>
+    <p id="config" class="notice" role="status" hidden></p>
+    <div class="workspace">
+      <section class="panel">
+        <h2>Gönder</h2>
+        <form id="send">
+          <label for="recipient">Alıcı meta-adresi</label>
+          <textarea id="recipient" placeholder="st:monad:0x…" rows="2" required spellcheck="false" autocomplete="off"></textarea>
+          <label for="amount">Tutar</label>
+          <div class="amount-field"><input id="amount" inputmode="decimal" placeholder="0.00" required><span>MON</span></div>
+          <label class="option"><input id="split" type="checkbox" checked><span><strong>Parçalı gönder</strong><small>8–10 rastgele tutar, tek cüzdan onayı</small></span></label>
+          <button id="send-button" type="submit">MON gönder <span aria-hidden="true">↗</span></button>
+        </form>
+        <p id="send-status" class="status" role="status"></p>
+        <a id="send-tx" hidden target="_blank" rel="noopener noreferrer">İşlemi görüntüle ↗</a>
+      </section>
+      <section class="panel">
+        <h2>Al ve tara</h2>
+        <div id="setup">
+          <p>Gönderene iletmek için bir meta-adres oluştur veya mevcut anahtar yedeğini aç.</p>
+          <button id="create" type="button">Meta-adres oluştur</button>
+          <label class="file secondary">Yedek aç<input id="import" type="file" accept=".json,application/json"></label>
+        </div>
+        <div id="identity" hidden>
+          <label for="meta">Paylaşılabilir meta-adres</label>
+          <textarea id="meta" readonly rows="2" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="copy" type="button" class="secondary">Kopyala</button>
+            <button id="backup" type="button" class="secondary">Yedeği indir</button>
+          </div>
+          <small>Yedek dosyası harcama anahtarını içerir. Yalnızca meta-adresi paylaş.</small>
+        </div>
+        <p id="receive-status" class="status" role="status"></p>
+      </section>
+    </div>
+    <section id="inbox" class="panel inbox" hidden>
+      <div class="inbox-heading"><h2>Gelen ödemeler</h2><span id="balance"></span></div>
+      <label for="destination">Çekim cüzdanı</label>
+      <input id="destination" placeholder="0x…" autocomplete="off" spellcheck="false">
+      <p id="scan-status" class="status" role="status">Ödemeler taranıyor…</p>
+      <ul id="payments"></ul>
+      <p id="withdraw-status" class="status" role="status"></p>
+    </section>
+    <p class="privacy">Gönderen adresi ve ödeme tutarları zincirde görünür. Birlikte gönderilen parçalar aynı işlemde, aynı cüzdana çekilen parçalar ise hedef adreste ilişkilendirilebilir.</p>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
