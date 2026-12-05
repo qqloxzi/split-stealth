@@ -3,7 +3,7 @@ import {
   isAddress, parseEther, toBeHex, ZeroAddress,
 } from 'ethers';
 import {
-  createIdentity, metaAddress, preparePayments, routerAbi, scanRange, sweepPayment,
+  createIdentity, metaAddress, preparePayments, routerAbi, scanRange, sweepPayment, isRpcBusy, retryRpc,
 } from './protocol.js';
 import './style.css';
 
@@ -16,7 +16,7 @@ const router = import.meta.env.VITE_ROUTER_ADDRESS;
 const start = Number(import.meta.env.VITE_START_BLOCK);
 const configured = (local || chainId === 10143) && isAddress(router ?? '') && router !== ZeroAddress
   && Number.isSafeInteger(start) && start >= 0;
-const provider = configured ? new JsonRpcProvider(rpc) : null;
+const provider = configured ? new JsonRpcProvider(rpc, chainId, { staticNetwork: true }) : null;
 const explorer = 'https://testnet.monadscan.com/tx/';
 const payments = new Map();
 let identity;
@@ -24,6 +24,9 @@ let nextBlock = start;
 let scanning = false;
 let withdrawing = false;
 let sending = false;
+let scanDelay = 4000;
+let scanAfter = 0;
+let rpcVerified = false;
 
 byId('network').textContent = chainName;
 byId('testnet-faucet').hidden = !configured || local;
@@ -33,13 +36,17 @@ if (!configured) {
   byId('config').textContent = 'Ödeme ve tarama için dağıtım çıktısını .env.local dosyasına ekle.';
 }
 
-const errorMessage = (error) => error.code === 'ACTION_REJECTED' || error.code === 4001
+const errorMessage = (error) => isRpcBusy(error)
+  ? 'Monad Testnet RPC şu anda yoğun (429). Biraz bekleyip tekrar dene.'
+  : error.code === 'ACTION_REJECTED' || error.code === 4001
   ? 'Cüzdan isteği reddedildi.'
   : (error.shortMessage || error.message || 'İşlem başarısız.').slice(0, 240);
 
 async function checkRpc() {
-  if ((await provider.getNetwork()).chainId !== BigInt(chainId)) throw new Error('RPC yanlış ağa bağlı.');
+  if (rpcVerified) return;
+  if (BigInt(await provider.send('eth_chainId', [])) !== BigInt(chainId)) throw new Error('RPC yanlış ağa bağlı.');
   if (await provider.getCode(router) === '0x') throw new Error('Bu adreste ödeme kontratı bulunamadı.');
+  rpcVerified = true;
 }
 
 async function connect() {
@@ -198,13 +205,13 @@ function renderPayments() {
 }
 
 async function scan() {
-  if (!provider || !identity || scanning || withdrawing) return;
+  if (!provider || !identity || scanning || withdrawing || Date.now() < scanAfter) return;
   scanning = true;
   try {
     await checkRpc();
     const tip = await provider.getBlockNumber();
     let detected = 0;
-    while (nextBlock <= tip) {
+    while (nextBlock <= tip && !withdrawing) {
       const end = Math.min(nextBlock + 99, tip);
       const matches = await scanRange(provider, router, identity, nextBlock, end);
       for (const [address, item] of matches) {
@@ -216,18 +223,21 @@ async function scan() {
       nextBlock = end + 1;
     }
     const awaitingBalance = [...payments].filter(([, item]) => item.balance === undefined);
-    for (let cursor = 0; cursor < awaitingBalance.length; cursor += 20) {
-      await Promise.all(awaitingBalance.slice(cursor, cursor + 20).map(async ([address, item]) => {
+    for (let cursor = 0; cursor < awaitingBalance.length; cursor += 5) {
+      await Promise.all(awaitingBalance.slice(cursor, cursor + 5).map(async ([address, item]) => {
         item.balance = await provider.getBalance(address);
       }));
     }
+    scanDelay = 4000;
     if (detected) byId('receive-status').textContent = detected + ' gizli ödeme parçası tespit edildi.';
     byId('scan-status').textContent = 'Canlı tarama · Blok ' + tip +
       (payments.size ? ' · ' + payments.size + ' parça bulundu' : ' · Henüz ödeme yok');
     if (detected || awaitingBalance.length || !payments.size) renderPayments();
   } catch (error) {
+    if (isRpcBusy(error)) scanDelay = Math.min(scanDelay * 2, 32000);
     byId('scan-status').textContent = 'Tarama yeniden denenecek. ' + errorMessage(error);
   } finally {
+    scanAfter = Date.now() + scanDelay;
     scanning = false;
   }
 }
@@ -238,14 +248,25 @@ async function withdraw(address, item) {
   renderPayments();
   const status = byId('withdraw-status');
   try {
-    const destination = getAddress(byId('destination').value.trim());
-    const tx = await sweepPayment(provider, item.key, destination);
+    status.textContent = 'Çekim hazırlanıyor…';
+    if (!item.withdrawal) {
+      const destination = getAddress(byId('destination').value.trim());
+      item.withdrawal = await sweepPayment(provider, item.key, destination);
+    }
+    const tx = item.withdrawal;
     status.textContent = 'Çekim yayınlandı. Onay bekleniyor… ' + tx.hash;
     const receipt = await tx.wait();
-    item.balance = await provider.getBalance(address, receipt.blockNumber);
+    if (receipt.status !== 1) {
+      delete item.withdrawal;
+      throw new Error('Çekim zincirde başarısız oldu.');
+    }
+    item.balance = await retryRpc(() => provider.getBalance(address, receipt.blockNumber));
+    delete item.withdrawal;
     status.textContent = 'Çekim onaylandı · ' + formatEther(tx.value) + ' MON';
   } catch (error) {
-    status.textContent = errorMessage(error);
+    status.textContent = item.withdrawal
+      ? errorMessage(error) + ' Çekim hash’i: ' + item.withdrawal.hash
+      : errorMessage(error);
   } finally {
     withdrawing = false;
     renderPayments();

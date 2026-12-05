@@ -1,6 +1,6 @@
 # Split Stealth
 
-Monad Testnet için native MON ödeme demosu. Frontend, ERC-5564 şema 1 ile tek kullanımlık adresler üretir. Solidity kontratı, tek ödemeyi veya 8–10 rastgele parçaya ayrılmış toplamı tek işlemde aktarır. Kontrat kendi adresinde ERC-5564 biçiminde `Announcement` olayları yayımlar. Alıcı ekranı bu adresin olaylarını iki saniyede bir tarar.
+Monad Testnet için native MON ödeme demosu. Frontend, ERC-5564 şema 1 ile tek kullanımlık adresler üretir. Solidity kontratı, tek ödemeyi veya 8–10 rastgele parçaya ayrılmış toplamı tek işlemde aktarır. Kontrat kendi adresinde ERC-5564 biçiminde `Announcement` olayları yayımlar. Alıcı ekranı bu adresin olaylarını dört saniyede bir tarar.
 
 ## Herkese açık demo
 

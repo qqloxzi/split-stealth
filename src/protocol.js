@@ -95,19 +95,56 @@ export async function scanRange(provider, address, identity, from, to) {
   return matches;
 }
 
+export function isRpcBusy(error) {
+  const details = [
+    error.message, error.shortMessage, error.error?.message,
+    error.info?.error?.message, error.response?.statusCode,
+  ].join(' ');
+  return /\b429\b|overload|too many requests|rate.?limit|throttl/i.test(details);
+}
+
+export async function retryRpc(operation) {
+  for (const delay of [1000, 2500, 5000]) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isRpcBusy(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return operation();
+}
+
 export async function sweepPayment(provider, key, destination) {
-  const signer = new Wallet(key, provider);
+  const signer = new Wallet(key);
   const to = getAddress(destination);
-  if (to === ZeroAddress || to === signer.address || await provider.getCode(to) !== '0x') {
+  if (to === ZeroAddress || to === signer.address || await retryRpc(() => provider.getCode(to)) !== '0x') {
     throw new Error('Farklı, kontrat kodu olmayan bir cüzdan adresi gir.');
   }
-  const balance = await provider.getBalance(signer.address);
-  const { gasPrice } = await provider.getFeeData();
+  const [balance, gasPrice, nonce, network] = await retryRpc(() => Promise.all([
+    provider.getBalance(signer.address),
+    provider.send('eth_gasPrice', []).then(BigInt),
+    provider.getTransactionCount(signer.address, 'pending'),
+    provider.getNetwork(),
+  ]));
   const gasLimit = 21_000n;
-  if (gasPrice == null || balance <= gasLimit * gasPrice) {
+  if (balance <= gasLimit * gasPrice) {
     throw new Error('Bu parçanın bakiyesi ağ ücretini karşılamıyor.');
   }
-  return signer.sendTransaction({
-    type: 0, to, gasPrice, gasLimit, value: balance - gasLimit * gasPrice,
+
+  const value = balance - gasLimit * gasPrice;
+  const raw = await signer.signTransaction({
+    type: 0, to, gasPrice, gasLimit, value, nonce, chainId: network.chainId,
   });
+  const hash = keccak256(raw);
+  await retryRpc(async () => {
+    try {
+      await provider.send('eth_sendRawTransaction', [raw]);
+    } catch (error) {
+      if (isRpcBusy(error)) throw error;
+      // A previous attempt can reach the chain before its RPC response reaches us.
+      if (!await provider.getTransaction(hash)) throw error;
+    }
+  });
+  return { hash, value, wait: () => provider.waitForTransaction(hash, 1, 60_000) };
 }
