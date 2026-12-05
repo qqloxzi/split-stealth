@@ -6,12 +6,19 @@
     "dev": "vite",
     "build": "vite build",
     "deploy": "node --env-file-if-exists=.env scripts/deploy.js",
-    "test": "node --test scripts/flow.test.js"
+    "test": "node --test scripts/flow.test.js",
+    "shielded": "node --env-file-if-exists=.env shielded/cli.js",
+    "shielded:setup": "bash shielded/setup.sh",
+    "shielded:test": "node --test shielded/flow.test.js"
   },
   "dependencies": {
     "ethers": "^6.15.0"
   },
   "devDependencies": {
+    "circom2": "^0.2.23",
+    "circomlib": "^2.0.5",
+    "circomlibjs": "^0.1.7",
+    "snarkjs": "^0.7.6",
     "solc": "0.8.30",
     "vite": "^7.2.0"
   },

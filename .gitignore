@@ -5,3 +5,6 @@ dist/
 !.env.example
 !.env.production
 split-stealth-anahtar-yedegi*.json
+shielded/artifacts/
+shielded-wallet*.json
+shielded-note*.json

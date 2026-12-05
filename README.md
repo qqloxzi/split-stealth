@@ -41,3 +41,7 @@ CHAIN_ID=31337 RPC_URL=http://127.0.0.1:8545 npm run deploy
 - Alıcının ana adresi ödeme sırasında kullanılmaz. Çekim adresi ve çekim işlemleri zincirde görünür.
 - Kontrat kalıcı uygulama depolaması kullanmaz. Bir ödeme içindeki aktarımlar aynı işlemde yürür. Paralel yürütme ve gerçek ağ gecikmesi ayrıca ölçülmelidir.
 - Alıcı anahtarları sekmenin belleğinde tutulur. Yeni adreslerin yedeğinde, yeniden taramayı hızlandıran başlangıç bloğu da saklanır. Anahtar yedeği şifresizdir ve fonları harcayabilir. Yedeğini yalnızca kendin sakla.
+
+## Gizli MON bakiyesi prototipi
+
+[Gizli bakiye CLI'si](shielded/README.md) MON'u bir havuzda yatırma, gizli ödeme yapma, yeni alıcı bakiyesini tarama ve normal adrese çekme akışını içerir. Mevcut Split Stealth web demosu stealth adres akışını sunmaya devam eder.
