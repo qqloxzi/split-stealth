@@ -66,3 +66,7 @@ a { color: var(--accent); }
 }
 
 .testnet { margin: 0 0 14px; font-size: .875rem; }
+
+.pool-action { margin-top: 10px; }
+.pool-balance { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 18px; }
+#pool-import-proof { max-width: 100%; }

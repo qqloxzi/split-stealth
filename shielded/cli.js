@@ -1,3 +1,4 @@
+import { artifacts } from './artifacts-paths.js';
 import { readFile, writeFile } from 'node:fs/promises';
 import { JsonRpcProvider, Wallet, ZeroAddress, formatEther, getAddress, parseEther } from 'ethers';
 import { attachPool, createNote, createShieldedWallet, proveSpend, readNotes, receiveAddress } from './client.js';
@@ -58,7 +59,7 @@ async function main() {
     if (command === 'deposit') {
       const amount = parseEther(args[1]);
       if (amount <= 0n) throw new Error('Yatırma tutarı pozitif olmalı.');
-      const note = createNote(args[0], amount);
+      const note = await createNote(args[0], amount);
       const tx = await pool.connect(await signer()).deposit(note.noteOwnerHash, note.ciphertext, { value: amount });
       console.log((await tx.wait()).hash);
       return;
@@ -95,12 +96,12 @@ async function main() {
       throw new Error('Geçerli bir çekim adresi gerekli.');
     }
     const outputs = [
-      withdrawing ? createNote('', 0n) : createNote(args[1], amount),
-      createNote(self, input.amount - amount),
+      withdrawing ? await createNote('', 0n) : await createNote(args[1], amount),
+      await createNote(self, input.amount - amount),
     ];
     const calldata = await proveSpend({
       pool: poolAddress, chainId, tree, wallet, input, outputs, recipient,
-      withdrawal: withdrawing ? amount : 0n,
+      withdrawal: withdrawing ? amount : 0n, artifacts,
     });
     await writeFile(args[3], JSON.stringify({ version: 1, chainId: String(chainId), pool: poolAddress, calldata }),
       { mode: 0o600, flag: 'wx' });

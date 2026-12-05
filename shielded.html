@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#10101b">
+  <title>Gizli bakiye · Split Stealth</title>
+</head>
+<body>
+  <header class="shell top">
+    <a class="brand" href="./"><span aria-hidden="true">◈</span> Split Stealth</a>
+    <div class="top-actions"><a href="./">Stealth gönder</a><span id="pool-network" class="network"></span></div>
+  </header>
+  <main class="shell">
+    <section class="hero">
+      <div>
+        <h1>Gizli <em>MON bakiyesi.</em></h1>
+        <p>Bir ödeme talebi paylaş, gelen MON’u tarayıp havuzdan gizli ödeme yap.</p>
+      </div>
+    </section>
+    <p class="notice">Test prototipi. Normal cüzdandan havuza yatırma işlemi açıktır. Havuz içindeki ödeme tutarı ve alıcı adresi şifrelenir.</p>
+    <p id="pool-config" class="status" role="status" hidden></p>
+    <div class="workspace">
+      <section class="panel">
+        <h2>Gizli al</h2>
+        <div id="pool-setup">
+          <button id="pool-create" type="button">Gizli cüzdan oluştur</button>
+          <label class="file secondary">Yedek aç<input id="pool-import" type="file" accept=".json,application/json"></label>
+        </div>
+        <div id="pool-identity" hidden>
+          <label for="pool-address">Gizli alım adresi</label>
+          <textarea id="pool-address" readonly rows="2"></textarea>
+          <div class="row">
+            <button id="pool-copy" class="secondary" type="button">Adresi kopyala</button>
+            <button id="pool-backup" class="secondary" type="button">Yedeği indir</button>
+          </div>
+          <small>Yedek harcama anahtarını içerir. Yalnızca alım adresini veya ödeme talebini paylaş.</small>
+          <form id="pool-request">
+            <label for="pool-request-amount">Ödeme talebi tutarı (MON)</label>
+            <input id="pool-request-amount" inputmode="decimal" placeholder="0.50" required>
+            <button class="secondary pool-action" type="submit">Talep bağlantısı oluştur</button>
+            <div id="pool-request-result" hidden>
+              <label for="pool-request-link">Paylaşılabilir talep bağlantısı</label>
+              <textarea id="pool-request-link" rows="2" readonly></textarea>
+              <button id="pool-copy-request" class="secondary" type="button">Bağlantıyı kopyala</button>
+            </div>
+          </form>
+          <div class="pool-balance">
+            <strong id="pool-balance">— MON</strong>
+            <button id="pool-scan" class="secondary" type="button">Bakiyeyi tara</button>
+          </div>
+        </div>
+        <p id="pool-identity-status" class="status" role="status"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Gizli öde</h2>
+        <form id="pool-pay">
+          <label for="pool-payee">Alıcı adresi veya ödeme talebi bağlantısı</label>
+          <textarea id="pool-payee" rows="2" placeholder="shielded:monad:0x…" required spellcheck="false"></textarea>
+          <label for="pool-pay-amount">Ödeme tutarı (MON)</label>
+          <input id="pool-pay-amount" inputmode="decimal" placeholder="0.50" required>
+          <button id="pool-prove" class="pool-action" type="submit">Ödeme kanıtı oluştur</button>
+        </form>
+        <p id="pool-pay-status" class="status" role="status"></p>
+        <button id="pool-download-proof" class="secondary" type="button" hidden>Kanıtı indir</button>
+      </section>
+
+      <section class="panel">
+        <h2>Havuza yatır</h2>
+        <p>Bağlı cüzdanın adresi ve yatırılan tutar zincirde görünür.</p>
+        <form id="pool-deposit">
+          <label for="pool-deposit-amount">Yatırılacak tutar (MON)</label>
+          <input id="pool-deposit-amount" inputmode="decimal" placeholder="1.00" required>
+          <button id="pool-fund" class="pool-action" type="submit">Test MON yatır</button>
+        </form>
+        <p id="pool-deposit-status" class="status" role="status"></p>
+      </section>
+
+      <section class="panel">
+        <h2>Kanıtı yayınla</h2>
+        <p>Ödeme kanıtını ayrı bir gaz cüzdanıyla yayınla. Bu cüzdanın adresi zincirde görünür.</p>
+        <label class="file secondary">Kanıt dosyası aç<input id="pool-import-proof" type="file" accept=".json,application/json"></label>
+        <button id="pool-submit" class="pool-action" type="button" disabled>Gaz cüzdanıyla yayınla</button>
+        <p id="pool-submit-status" class="status" role="status"></p>
+        <a id="pool-tx" hidden target="_blank" rel="noopener noreferrer">İşlemi görüntüle ↗</a>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="/src/shielded.js"></script>
+</body>
+</html>

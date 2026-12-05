@@ -44,4 +44,4 @@ CHAIN_ID=31337 RPC_URL=http://127.0.0.1:8545 npm run deploy
 
 ## Gizli MON bakiyesi prototipi
 
-[Gizli bakiye CLI'si](shielded/README.md) MON'u bir havuzda yatırma, gizli ödeme yapma, yeni alıcı bakiyesini tarama ve normal adrese çekme akışını içerir. Mevcut Split Stealth web demosu stealth adres akışını sunmaya devam eder.
+[Gizli bakiye CLI'si](shielded/README.md) MON'u bir havuzda yatırma, gizli ödeme yapma, yeni alıcı bakiyesini tarama ve normal adrese çekme akışını içerir. Web demosunda **Gizli bakiye** bağlantısı ayrı havuzun alım adresi, ödeme talebi ve gizli ödeme ekranını açar.

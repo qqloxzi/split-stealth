@@ -1,3 +1,4 @@
+import { artifacts } from './artifacts-paths.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { JsonRpcProvider, Wallet, ZeroAddress, parseEther } from 'ethers';
@@ -19,7 +20,7 @@ test('deposits, pays privately via another signer, and withdraws with a destinat
     const alice = createShieldedWallet();
     const bob = createShieldedWallet();
     const outsider = createShieldedWallet();
-    const deposit = createNote(receiveAddress(alice), parseEther('2'));
+    const deposit = await createNote(receiveAddress(alice), parseEther('2'));
     await (await pool.deposit(deposit.noteOwnerHash, deposit.ciphertext, { value: deposit.amount })).wait();
     assert.equal(await provider.getBalance(address), parseEther('2'));
 
@@ -27,10 +28,10 @@ test('deposits, pays privately via another signer, and withdraws with a destinat
     assert.equal(await pool.root(), tree.root);
     assert.equal(unspent.length, 1);
     assert.equal(unspent[0].amount, parseEther('2'));
-    const inputs = { pool: address, chainId: 31337n, tree, wallet: alice, input: unspent[0] };
+    const inputs = { artifacts, pool: address, chainId: 31337n, tree, wallet: alice, input: unspent[0] };
     const privatePayment = await proveSpend({
       ...inputs,
-      outputs: [createNote(receiveAddress(bob), parseEther('1.25')), createNote(receiveAddress(alice), parseEther('0.75'))],
+      outputs: [await createNote(receiveAddress(bob), parseEther('1.25')), await createNote(receiveAddress(alice), parseEther('0.75'))],
     });
 
     const ciphertexts = [...privatePayment[4]];
@@ -54,8 +55,8 @@ test('deposits, pays privately via another signer, and withdraws with a destinat
 
     const recipient = Wallet.createRandom().address;
     const withdrawal = await proveSpend({
-      pool: address, chainId: 31337n, tree: bobState.tree, wallet: bob, input: bobState.unspent[0],
-      outputs: [createNote(receiveAddress(bob), parseEther('0.25')), createNote('', 0n)],
+      artifacts, pool: address, chainId: 31337n, tree: bobState.tree, wallet: bob, input: bobState.unspent[0],
+      outputs: [await createNote(receiveAddress(bob), parseEther('0.25')), await createNote('', 0n)],
       recipient, withdrawal: parseEther('1'),
     });
     const stolen = [...withdrawal];

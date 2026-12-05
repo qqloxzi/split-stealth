@@ -1,10 +1,11 @@
 import {
-  BrowserProvider, Contract, JsonRpcProvider, formatEther, getAddress,
-  isAddress, parseEther, toBeHex, ZeroAddress,
+  Contract, JsonRpcProvider, formatEther, getAddress,
+  isAddress, parseEther, ZeroAddress,
 } from 'ethers';
 import {
   createIdentity, metaAddress, preparePayments, routerAbi, scanRange, sweepPayment, isRpcBusy, retryRpc,
 } from './protocol.js';
+import { connectWallet } from './wallet.js';
 import './style.css';
 
 const byId = (id) => document.getElementById(id);
@@ -50,25 +51,8 @@ async function checkRpc() {
 }
 
 async function connect() {
-  const wallet = window.ethereum;
-  if (!wallet) throw new Error('Tarayıcı cüzdanı bulunamadı.');
-  const hexChain = toBeHex(chainId);
-  if (BigInt(await wallet.request({ method: 'eth_chainId' })) !== BigInt(chainId)) {
-    try {
-      await wallet.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hexChain }] });
-    } catch (error) {
-      if (error.code !== 4902 && error.data?.originalError?.code !== 4902) throw error;
-      await wallet.request({ method: 'wallet_addEthereumChain', params: [{
-        chainId: hexChain, chainName, rpcUrls: [rpc],
-        nativeCurrency: { name: 'MON', symbol: 'MON', decimals: 18 },
-      }] });
-    }
-  }
-  await wallet.request({ method: 'eth_requestAccounts' });
-  const browser = new BrowserProvider(wallet);
-  if ((await browser.getNetwork()).chainId !== BigInt(chainId)) throw new Error(chainName + ' ağına geç.');
-  const signer = await browser.getSigner();
-  byId('connect').textContent = signer.address.slice(0, 6) + '…' + signer.address.slice(-4);
+  const signer = await connectWallet({ chainId, chainName, rpc });
+  updateWallet([signer.address]);
   return signer;
 }
 

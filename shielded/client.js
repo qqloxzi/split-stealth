@@ -1,18 +1,15 @@
-import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import {
-  AbiCoder, Contract, SigningKey, ZeroAddress, concat, getAddress, getBytes, keccak256, toBeHex,
+  AbiCoder, Contract, SigningKey, ZeroAddress, concat, getAddress, getBytes, hexlify, keccak256, randomBytes, toBeHex,
 } from 'ethers';
-import { buildPoseidon } from 'circomlibjs';
-import { groth16 } from 'snarkjs';
+import { poseidon1, poseidon2, poseidon3 } from 'poseidon-lite';
+import { retryRpc } from '../src/protocol.js';
 
 export const FIELD = 21888242871839275222246405745257275088548364400416034343698204186575808495617n;
 const DEPTH = 16;
 const AMOUNT_LIMIT = 1n << 96n;
-const artifact = (name) => fileURLToPath(new URL('./artifacts/' + name, import.meta.url));
 const abi = AbiCoder.defaultAbiCoder();
-const poseidon = await buildPoseidon();
-const hash = (...input) => poseidon.F.toObject(poseidon(input));
+const hashes = [null, poseidon1, poseidon2, poseidon3];
+const hash = (...input) => hashes[input.length](input);
 
 export const poolAbi = [
   'function deposit(uint256 noteOwnerHash, bytes ciphertext) payable',
@@ -25,7 +22,7 @@ export const poolAbi = [
 
 function fieldRandom() {
   let result;
-  do result = BigInt('0x' + randomBytes(32).toString('hex'));
+  do result = BigInt(hexlify(randomBytes(32)));
   while (result === 0n || result >= FIELD);
   return result;
 }
@@ -41,37 +38,40 @@ export function receiveAddress(wallet) {
     SigningKey.computePublicKey(wallet.viewingKey, true);
 }
 
-function sharedKey(privateKey, publicKey, ephemeralPublicKey) {
+async function sharedKey(privateKey, publicKey, ephemeralPublicKey) {
   const secret = getBytes(new SigningKey(privateKey).computeSharedSecret(publicKey));
-  return hkdfSync('sha256', secret, getBytes(ephemeralPublicKey), 'Split Stealth shielded note v1', 32);
+  const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({
+    name: 'HKDF', hash: 'SHA-256', salt: getBytes(ephemeralPublicKey),
+    info: new TextEncoder().encode('Split Stealth shielded note v1'),
+  }, material, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
 
-function encryptNote(publicKey, amount, blinding) {
+async function encryptNote(publicKey, amount, blinding) {
   const ephemeral = new SigningKey(toBeHex(fieldRandom(), 32));
   const iv = randomBytes(12);
-  const key = sharedKey(ephemeral.privateKey, publicKey, ephemeral.compressedPublicKey);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const key = await sharedKey(ephemeral.privateKey, publicKey, ephemeral.compressedPublicKey);
   const plaintext = getBytes(concat([toBeHex(amount, 32), toBeHex(blinding, 32)]));
-  return concat([ephemeral.compressedPublicKey, iv, cipher.update(plaintext), cipher.final(), cipher.getAuthTag()]);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext);
+  return concat([ephemeral.compressedPublicKey, iv, new Uint8Array(ciphertext)]);
 }
 
-function decryptNote(privateKey, ciphertext) {
+async function decryptNote(privateKey, ciphertext) {
   const bytes = getBytes(ciphertext);
   if (bytes.length !== 125) return null;
   try {
-    const ephemeral = concat([bytes.subarray(0, 33)]);
-    const key = sharedKey(privateKey, ephemeral, ephemeral);
-    const decipher = createDecipheriv('aes-256-gcm', key, bytes.subarray(33, 45));
-    decipher.setAuthTag(bytes.subarray(109));
-    const data = Buffer.concat([decipher.update(bytes.subarray(45, 109)), decipher.final()]);
-    return { amount: BigInt('0x' + data.subarray(0, 32).toString('hex')),
-      blinding: BigInt('0x' + data.subarray(32).toString('hex')) };
+    const ephemeral = hexlify(bytes.subarray(0, 33));
+    const key = await sharedKey(privateKey, ephemeral, ephemeral);
+    const data = new Uint8Array(await crypto.subtle.decrypt({
+      name: 'AES-GCM', iv: bytes.subarray(33, 45),
+    }, key, bytes.subarray(45)));
+    return { amount: BigInt(hexlify(data.subarray(0, 32))), blinding: BigInt(hexlify(data.subarray(32))) };
   } catch {
     return null;
   }
 }
 
-export function createNote(address, amount) {
+export async function createNote(address, amount) {
   if (amount < 0n || amount >= AMOUNT_LIMIT) throw new Error('Tutar aralık dışında.');
   if (amount === 0n) return { amount, owner: 0n, blinding: 0n, commitment: 0n, ciphertext: '0x' };
   const match = /^shielded:monad:(0x[0-9a-f]{64}):(0x(?:02|03)[0-9a-f]{64})$/i.exec(address);
@@ -81,7 +81,7 @@ export function createNote(address, amount) {
   const blinding = fieldRandom();
   const noteOwnerHash = hash(owner, blinding);
   return { amount, owner, blinding, noteOwnerHash, commitment: hash(amount, noteOwnerHash),
-    ciphertext: encryptNote(match[2], amount, blinding) };
+    ciphertext: await encryptNote(match[2], amount, blinding) };
 }
 
 export function noteTree(leaves) {
@@ -111,12 +111,12 @@ export async function readNotes(pool, provider, wallet, fromBlock) {
   const owned = [];
   const tip = await provider.getBlockNumber();
   for (let from = fromBlock; from <= tip; from += 100) {
-    const logs = await pool.queryFilter(pool.filters.NoteInserted(), from, Math.min(from + 99, tip));
+    const logs = await retryRpc(() => pool.queryFilter(pool.filters.NoteInserted(), from, Math.min(from + 99, tip)));
     for (const log of logs) {
       const { index, commitment, ciphertext } = log.args;
       if (index !== BigInt(leaves.length)) throw new Error('Eksik veya sırasız havuz duyurusu.');
       leaves.push(commitment);
-      const note = decryptNote(wallet.viewingKey, ciphertext);
+      const note = await decryptNote(wallet.viewingKey, ciphertext);
       if (!note || note.amount <= 0n || note.amount >= AMOUNT_LIMIT || note.blinding >= FIELD) continue;
       if (hash(note.amount, hash(owner, note.blinding)) !== commitment) continue;
       owned.push({ ...note, index, nullifier: hash(BigInt(wallet.spendingKey), note.blinding, index) });
@@ -129,7 +129,7 @@ export async function readNotes(pool, provider, wallet, fromBlock) {
   return { tree: noteTree(leaves), unspent };
 }
 
-export async function proveSpend({ pool, chainId, tree, wallet, input, outputs, recipient = ZeroAddress, withdrawal = 0n }) {
+export async function proveSpend({ pool, chainId, tree, wallet, input, outputs, recipient = ZeroAddress, withdrawal = 0n, artifacts }) {
   const destination = getAddress(recipient);
   const commitments = outputs.map((note) => note.commitment);
   const ciphertexts = outputs.map((note) => note.ciphertext);
@@ -137,6 +137,7 @@ export async function proveSpend({ pool, chainId, tree, wallet, input, outputs, 
     ['uint256', 'address', 'address', 'uint256', 'bytes32', 'bytes32'],
     [chainId, pool, destination, withdrawal, ...ciphertexts.map(keccak256)],
   ))) % FIELD;
+  const { groth16 } = await import('snarkjs');
   const { proof, publicSignals } = await groth16.fullProve({
     root: tree.root, nullifier: input.nullifier, outputCommitments: commitments, withdrawal, context,
     spendingKey: wallet.spendingKey, inputBlinding: input.blinding, inputAmount: input.amount,
@@ -144,7 +145,7 @@ export async function proveSpend({ pool, chainId, tree, wallet, input, outputs, 
     outputAmounts: outputs.map((note) => note.amount),
     outputOwners: outputs.map((note) => note.owner),
     outputBlindings: outputs.map((note) => note.blinding),
-  }, artifact('spend_js/spend.wasm'), artifact('spend.zkey'), undefined, undefined, { singleThread: true });
+  }, artifacts.wasm, artifacts.zkey, undefined, undefined, { singleThread: true });
   const [a, b, c, signals] = JSON.parse('[' + await groth16.exportSolidityCallData(proof, publicSignals) + ']');
   if (signals.some((value, i) => BigInt(value) !==
     [tree.root, input.nullifier, ...commitments, withdrawal, context][i])) {
